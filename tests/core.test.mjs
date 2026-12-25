@@ -336,7 +336,13 @@ function createMockAudioContextClass() {
       this.resumeCalls = 0;
       this.oscillators = [];
       this.bufferSources = [];
+      this.closed = false;
       instances.push(this);
+    }
+    close() {
+      this.closed = true;
+      this.state = 'closed';
+      return Promise.resolve();
     }
     createGain() {
       return {
@@ -374,7 +380,15 @@ function createMockAudioContextClass() {
       return osc;
     }
     createBuffer(channels, length, sampleRate) {
-      return { channels, length, sampleRate };
+      const data = Array.from({ length: channels }, () => new Float32Array(length));
+      return {
+        channels,
+        length,
+        sampleRate,
+        getChannelData(idx) {
+          return data[idx];
+        },
+      };
     }
     createBufferSource() {
       const src = {
@@ -418,8 +432,7 @@ test('SoundEngine: resumes suspended/interrupted context and plays score chime o
   // Simulate iOS/WeChat idle audio interruption
   ctx.state = 'interrupted';
   sfx.onEat({ boosted: false, milestone: null });
-  await Promise.resolve();
-  await Promise.resolve();
+  await new Promise((r) => setImmediate(r));
   assert.ok(ctx.resumeCalls >= 1);
   assert.equal(ctx.oscillators.length, 2);
   assert.ok(ctx.oscillators.every((o) => o.startedAt !== null));
@@ -428,8 +441,7 @@ test('SoundEngine: resumes suspended/interrupted context and plays score chime o
   ctx.oscillators.length = 0;
   ctx.state = 'suspended';
   sfx.onEat({ boosted: true, milestone: null });
-  await Promise.resolve();
-  await Promise.resolve();
+  await new Promise((r) => setImmediate(r));
   assert.equal(ctx.oscillators.length, 3);
 });
 
@@ -466,4 +478,44 @@ test('SoundEngine: silent keepalive runs only while active, unmuted, and visible
   assert.ok(sfx.keepAliveNode);
   sfx.setActive(false);
   assert.equal(sfx.keepAliveNode, null);
+});
+
+test('SoundEngine: keepalive buffer is non-zero and sub-audible micro-dither', () => {
+  const { MockAudioContext } = createMockAudioContextClass();
+  const sfx = new SoundEngine({ AudioContextCtor: MockAudioContext });
+  sfx.init();
+  sfx.setActive(true);
+  assert.ok(sfx.keepAliveNode && sfx.keepAliveNode.buffer);
+
+  const samples = sfx.keepAliveNode.buffer.getChannelData(0);
+  let maxAbs = 0;
+  for (let i = 0; i < samples.length; i++) {
+    const abs = Math.abs(samples[i]);
+    if (abs > maxAbs) maxAbs = abs;
+  }
+  assert.ok(maxAbs > 0);
+  assert.ok(maxAbs <= 0.0002);
+});
+
+test('SoundEngine: recovers from stalled AudioContext clock on Windows Edge', () => {
+  let fakeNow = 1000;
+  const { MockAudioContext, instances } = createMockAudioContextClass();
+  const sfx = new SoundEngine({
+    AudioContextCtor: MockAudioContext,
+    now: () => fakeNow,
+  });
+  sfx.init();
+  sfx.setActive(true);
+  assert.equal(instances.length, 1);
+  const frozenCtx = instances[0];
+
+  // Advance wall clock by 5s while frozenCtx.currentTime stays stuck at 1.0
+  fakeNow += 5000;
+  sfx.onEat({ boosted: false, milestone: null });
+
+  assert.equal(frozenCtx.closed, true);
+  assert.equal(instances.length, 2);
+  const freshCtx = instances[1];
+  assert.equal(freshCtx.oscillators.length, 2);
+  assert.ok(freshCtx.oscillators.every((o) => o.startedAt !== null));
 });

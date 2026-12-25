@@ -1,14 +1,22 @@
 // Pure WebAudio synthesized SFX engine (no spoken voice clips).
 // Provides crisp score chimes on eating 大肥鱼 and celebratory fanfares at score milestones.
-// Keeps audio alive during active gameplay and auto-resumes after idle suspension/interruption.
+// Uses a sub-audible non-zero micro-dither keepalive so Chromium/Windows WASAPI/Bluetooth drivers
+// don't power down the audio stream mid-round, and recovers from stalled/closed AudioContexts.
 
 const MASTER_GAIN = 0.65;
 const SCHEDULE_CUSHION = 0.005;
 const MAX_RESUME_WAIT_MS = 450;
+const STALL_TIMEOUT_MS = 350;
+const STALL_EPSILON_SEC = 0.0005;
+const KEEPALIVE_SECONDS = 2;
+// Triangular dither peak (~ -77 dBFS pre-gain, ~ -81 dBFS post-gain): inaudible, zero DC offset,
+// yet non-zero so Chromium's IsZero() mixer check and Windows audio drivers keep the stream awake.
+const KEEPALIVE_DITHER_AMP = 0.00014;
 
 export class SoundEngine {
   constructor(options = {}) {
     this.AudioContextCtor = options.AudioContextCtor || null;
+    this._now = options.now || (() => Date.now());
     this.ctx = null;
     this.out = null;
     this.on = true;
@@ -18,6 +26,8 @@ export class SoundEngine {
     this.keepAliveNode = null;
     this.keepAliveBuffer = null;
     this.resumePromise = null;
+    this._clockTime = 0;
+    this._clockWall = null;
   }
 
   _getCtor() {
@@ -35,13 +45,19 @@ export class SoundEngine {
     out.connect(ctx.destination);
     this.ctx = ctx;
     this.out = out;
+    this._clockTime = ctx.currentTime || 0;
+    this._clockWall = ctx.state === 'running' ? this._now() : null;
 
     ctx.onstatechange = () => {
+      if (this.ctx !== ctx) return;
       if (ctx.state === 'running') {
+        this._clockTime = ctx.currentTime || 0;
+        this._clockWall = this._now();
         this._syncKeepAlive();
       } else {
+        this._clockWall = null;
         this._stopKeepAlive();
-        if (this.active && this.on && !this.hidden && !this.resumePromise) {
+        if (this.active && this.on && !this.hidden && ctx.state !== 'closed' && !this.resumePromise) {
           this._resume().catch(() => {});
         }
       }
@@ -49,9 +65,64 @@ export class SoundEngine {
     return ctx;
   }
 
+  _isStalled(ctx) {
+    if (!ctx) return false;
+    if (ctx.state === 'closed') return true;
+    if (ctx.state !== 'running') return false;
+    if (this._clockWall === null) {
+      this._clockTime = ctx.currentTime || 0;
+      this._clockWall = this._now();
+      return false;
+    }
+    const elapsedMs = this._now() - this._clockWall;
+    const deltaSec = Math.abs((ctx.currentTime || 0) - this._clockTime);
+    return elapsedMs >= STALL_TIMEOUT_MS && deltaSec < STALL_EPSILON_SEC;
+  }
+
+  _resetContext() {
+    const oldCtx = this.ctx;
+    this._stopKeepAlive();
+    for (const node of this.activeNodes) {
+      try {
+        node.stop();
+      } catch {
+        // Already stopped
+      }
+    }
+    this.activeNodes.clear();
+
+    this.ctx = null;
+    this.out = null;
+    this.keepAliveBuffer = null;
+    this.resumePromise = null;
+    this._clockTime = 0;
+    this._clockWall = null;
+
+    if (oldCtx) {
+      try {
+        oldCtx.onstatechange = null;
+      } catch {
+        // Ignore
+      }
+      if (typeof oldCtx.close === 'function') {
+        try {
+          Promise.resolve(oldCtx.close()).catch(() => {});
+        } catch {
+          // Ignore close errors on broken contexts
+        }
+      }
+    }
+
+    return this._ensureContext();
+  }
+
   _resume() {
     if (!this.ctx) return Promise.resolve();
     if (this.ctx.state === 'running') return Promise.resolve();
+    if (this.ctx.state === 'closed') {
+      this._resetContext();
+      if (!this.ctx || this.ctx.state === 'running') return Promise.resolve();
+    }
     if (this.resumePromise) return this.resumePromise;
 
     let res;
@@ -81,6 +152,18 @@ export class SoundEngine {
     } catch {
       // Non-fatal on browsers disallowing pre-gesture buffer start
     }
+  }
+
+  _buildKeepAliveBuffer() {
+    const sr = this.ctx.sampleRate || 44100;
+    const buf = this.ctx.createBuffer(1, sr * KEEPALIVE_SECONDS, sr);
+    if (typeof buf.getChannelData === 'function') {
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < data.length; i++) {
+        data[i] = (Math.random() - Math.random()) * KEEPALIVE_DITHER_AMP;
+      }
+    }
+    return buf;
   }
 
   _stopKeepAlive() {
@@ -118,9 +201,7 @@ export class SoundEngine {
 
     try {
       if (!this.keepAliveBuffer) {
-        const sr = this.ctx.sampleRate || 44100;
-        // 1 second of pure digital silence keeps iOS/WeChat/Bluetooth DAC awake mid-round
-        this.keepAliveBuffer = this.ctx.createBuffer(1, sr, sr);
+        this.keepAliveBuffer = this._buildKeepAliveBuffer();
       }
       const src = this.ctx.createBufferSource();
       src.buffer = this.keepAliveBuffer;
@@ -136,13 +217,19 @@ export class SoundEngine {
   init() {
     const ctx = this._ensureContext();
     if (!ctx) return;
-    if (ctx.state !== 'running') {
+    if (ctx.state === 'closed') {
+      this._resetContext();
+      if (!this.ctx) return;
+    }
+    if (this.ctx.state !== 'running') {
       this._unlockPulse();
       this._resume().then(
         () => this._syncKeepAlive(),
         () => {}
       );
     } else {
+      this._clockTime = this.ctx.currentTime || 0;
+      this._clockWall = this._now();
       this._syncKeepAlive();
     }
   }
@@ -208,24 +295,33 @@ export class SoundEngine {
 
   _play(fn) {
     if (!this.on) return;
-    this.init();
+    if (this.ctx && this._isStalled(this.ctx)) {
+      this._resetContext();
+    } else {
+      this._ensureContext();
+    }
     if (!this.ctx) return;
 
     if (this.ctx.state === 'running') {
+      this._clockTime = this.ctx.currentTime || 0;
+      this._clockWall = this._now();
       this._syncKeepAlive();
       fn();
       return;
     }
 
-    const requestedAt = Date.now();
+    const requestedAt = this._now();
+    this._unlockPulse();
     this._resume().then(
       () => {
         if (
-          Date.now() - requestedAt <= MAX_RESUME_WAIT_MS &&
+          this._now() - requestedAt <= MAX_RESUME_WAIT_MS &&
           this.on &&
           this.ctx &&
           this.ctx.state === 'running'
         ) {
+          this._clockTime = this.ctx.currentTime || 0;
+          this._clockWall = this._now();
           this._syncKeepAlive();
           fn();
         }
@@ -272,10 +368,10 @@ export class SoundEngine {
   // Crisp rising arcade chime for scoring when eating 大肥鱼
   scoreChime(boosted = false) {
     this._play(() => {
-      this._note(659.25, 0.0, 0.11, 0.18, 'triangle'); // E5
-      this._note(987.77, 0.065, 0.16, 0.2, 'sine'); // B5
+      this._note(659.25, 0.0, 0.13, 0.21, 'triangle'); // E5
+      this._note(987.77, 0.065, 0.2, 0.22, 'sine'); // B5
       if (boosted) {
-        this._note(1318.51, 0.13, 0.19, 0.16, 'sine'); // E6 sparkle
+        this._note(1318.51, 0.13, 0.22, 0.18, 'sine'); // E6 sparkle
       }
     });
   }

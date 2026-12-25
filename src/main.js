@@ -15,7 +15,7 @@ import { CatSnakeGame } from './game.js';
 import { GL } from './gl.js';
 import { InputController } from './input.js';
 import { Renderer } from './render.js';
-import { sound } from './sound.js';
+import { sound } from './sound.js?v=2';
 
 const $ = (id) => document.getElementById(id);
 
