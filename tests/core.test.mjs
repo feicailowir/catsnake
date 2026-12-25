@@ -11,6 +11,8 @@ import {
   HEAD_HIT_OFFSET,
   INITIAL_LEN,
   MIN_TURN_RADIUS,
+  PORTRAIT_ARENA_H,
+  PORTRAIT_ARENA_W,
   SAFE_NECK_LEN,
 } from '../src/config.js';
 import { ToyFish } from '../src/fish.js';
@@ -276,4 +278,47 @@ test('CatSnakeGame: emits score milestone celebrations across 50 and 100 boundar
   assert.equal(ev100.score, 100);
   assert.equal(ev100.milestone, 100);
   assert.ok(game.popups.some((p) => p.text.includes('100')));
+});
+
+test('CatSnakeGame: portrait arena sizing (640x840) spawns fish in bounds and kills at bottom wall', () => {
+  const game = new CatSnakeGame({ rng: mulberry32(19) });
+  game.setArenaSize(PORTRAIT_ARENA_W, PORTRAIT_ARENA_H);
+  assert.equal(game.arenaW, 640);
+  assert.equal(game.arenaH, 840);
+  game.start();
+  assert.ok(game.fish.targetX >= game.bounds.minX && game.fish.targetX <= game.bounds.maxX);
+  assert.ok(game.fish.targetY >= game.bounds.minY && game.fish.targetY <= game.bounds.maxY);
+
+  // Move downward into the portrait bottom wall near y = 840
+  game.pitX = 320;
+  game.pitY = PORTRAIT_ARENA_H - 70;
+  game.heading = Math.PI / 2;
+  game.spine.reset(game.pitX, game.pitY, game.heading, game.bodyLen);
+  for (let i = 0; i < 60 && game.status === GAME_STATUS.PLAYING; i++) {
+    game.step(1 / 60, { desiredHeading: Math.PI / 2, boost: false });
+  }
+  assert.equal(game.status, GAME_STATUS.GAME_OVER);
+  assert.equal(game.deathReason, DEATH_REASON.KILL_BY_WALL);
+});
+
+test('InputController: setTouchBoost works independently from keyboard Space and clears on reset', () => {
+  const input = new InputController();
+  input.reset(0);
+  assert.equal(input.boost, false);
+
+  input.setTouchBoost(true);
+  assert.equal(input.boost, true);
+  assert.equal(input.getSteering(0).boost, true);
+
+  // Pressing and releasing Space keeps touch boost active
+  input.handleKeyDown('Space', 0);
+  input.handleKeyUp('Space');
+  assert.equal(input.boost, true);
+
+  input.setTouchBoost(false);
+  assert.equal(input.boost, false);
+
+  input.setTouchBoost(true);
+  input.reset(0);
+  assert.equal(input.boost, false);
 });

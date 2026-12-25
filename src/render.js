@@ -59,13 +59,21 @@ export class Renderer {
     this.gl = gl;
     this.shadowTex = shadowTex;
     this.dpr = 1;
+    this.arenaW = ARENA_W;
+    this.arenaH = ARENA_H;
+    this.bounds = BOUNDS;
     this.lastDrawDpr = 0;
+    this.lastArenaW = 0;
+    this.lastArenaH = 0;
   }
 
-  resize(dpr) {
+  resize(dpr, arenaW = this.arenaW, arenaH = this.arenaH, bounds = this.bounds) {
     this.dpr = Math.min(2, Math.max(1, dpr || 1));
-    const W = Math.round(ARENA_W * this.dpr);
-    const H = Math.round(ARENA_H * this.dpr);
+    this.arenaW = arenaW;
+    this.arenaH = arenaH;
+    this.bounds = bounds;
+    const W = Math.round(this.arenaW * this.dpr);
+    const H = Math.round(this.arenaH * this.dpr);
     if (this.bgCanvas.width !== W || this.bgCanvas.height !== H) {
       this.bgCanvas.width = W;
       this.bgCanvas.height = H;
@@ -76,37 +84,42 @@ export class Renderer {
     }
     this.drawBackground();
     this.lastDrawDpr = this.dpr;
+    this.lastArenaW = this.arenaW;
+    this.lastArenaH = this.arenaH;
   }
 
   drawBackground() {
     const ctx = this.bgCtx;
     const dpr = this.dpr;
+    const arenaW = this.arenaW;
+    const arenaH = this.arenaH;
+    const b = this.bounds;
     ctx.save();
     ctx.scale(dpr, dpr);
 
     // Outer border apron (soft lavender-mauve)
-    const outerGrad = ctx.createLinearGradient(0, 0, ARENA_W, ARENA_H);
+    const outerGrad = ctx.createLinearGradient(0, 0, arenaW, arenaH);
     outerGrad.addColorStop(0, '#ebe3fb');
     outerGrad.addColorStop(1, '#dfd5f7');
     ctx.fillStyle = outerGrad;
-    ctx.fillRect(0, 0, ARENA_W, ARENA_H);
+    ctx.fillRect(0, 0, arenaW, arenaH);
 
     // Inner playable floor (warm cream-lavender)
-    const x = BOUNDS.minX;
-    const y = BOUNDS.minY;
-    const w = BOUNDS.maxX - BOUNDS.minX;
-    const h = BOUNDS.maxY - BOUNDS.minY;
+    const x = b.minX;
+    const y = b.minY;
+    const w = b.maxX - b.minX;
+    const h = b.maxY - b.minY;
     const r = 20;
 
     ctx.save();
     roundRectPath(ctx, x, y, w, h, r);
     const floorGrad = ctx.createRadialGradient(
-      ARENA_W * 0.5,
-      ARENA_H * 0.45,
+      arenaW * 0.5,
+      arenaH * 0.45,
       40,
-      ARENA_W * 0.5,
-      ARENA_H * 0.5,
-      ARENA_W * 0.65
+      arenaW * 0.5,
+      arenaH * 0.5,
+      Math.max(arenaW, arenaH) * 0.65
     );
     floorGrad.addColorStop(0, '#fffcff');
     floorGrad.addColorStop(1, '#f4effd');
@@ -117,8 +130,8 @@ export class Renderer {
     // Subtle polka-dot grid for spatial motion reference
     ctx.fillStyle = 'rgba(139, 118, 198, 0.14)';
     const step = 40;
-    for (let gx = x + 20; gx < BOUNDS.maxX; gx += step) {
-      for (let gy = y + 20; gy < BOUNDS.maxY; gy += step) {
+    for (let gx = x + 20; gx < b.maxX; gx += step) {
+      for (let gy = y + 20; gy < b.maxY; gy += step) {
         ctx.beginPath();
         ctx.arc(gx, gy, 1.8, 0, Math.PI * 2);
         ctx.fill();
@@ -142,9 +155,9 @@ export class Renderer {
     ctx.fillStyle = '#c8b6f0';
     for (const [cx, cy] of [
       [WALL_PAD * 0.5, WALL_PAD * 0.5],
-      [ARENA_W - WALL_PAD * 0.5, WALL_PAD * 0.5],
-      [WALL_PAD * 0.5, ARENA_H - WALL_PAD * 0.5],
-      [ARENA_W - WALL_PAD * 0.5, ARENA_H - WALL_PAD * 0.5],
+      [arenaW - WALL_PAD * 0.5, WALL_PAD * 0.5],
+      [WALL_PAD * 0.5, arenaH - WALL_PAD * 0.5],
+      [arenaW - WALL_PAD * 0.5, arenaH - WALL_PAD * 0.5],
     ]) {
       ctx.beginPath();
       ctx.moveTo(cx, cy - 4.5);
@@ -160,10 +173,16 @@ export class Renderer {
 
   render(game, skin, joystick) {
     if (!skin) return;
-    if (this.lastDrawDpr !== this.dpr) this.resize(this.dpr);
+    if (
+      this.lastDrawDpr !== this.dpr ||
+      this.lastArenaW !== game.arenaW ||
+      this.lastArenaH !== game.arenaH
+    ) {
+      this.resize(this.dpr, game.arenaW, game.arenaH, game.bounds);
+    }
 
     const gl = this.gl;
-    gl.begin(ARENA_W, ARENA_H, this.dpr);
+    gl.begin(game.arenaW, game.arenaH, this.dpr);
 
     const fishVis = game.fish.getVisualState();
     const showGameplay = game.status !== GAME_STATUS.TITLE;
@@ -224,7 +243,7 @@ export class Renderer {
     const ctx = this.fxCtx;
     ctx.save();
     ctx.scale(this.dpr, this.dpr);
-    ctx.clearRect(0, 0, ARENA_W, ARENA_H);
+    ctx.clearRect(0, 0, game.arenaW, game.arenaH);
 
     if (showGameplay) {
       this._drawFishRope(ctx, fishVis, skin);
@@ -288,15 +307,9 @@ export class Renderer {
 
   _drawDangerVignette(ctx, amount) {
     if (amount <= 0.02) return;
+    const b = this.bounds;
     ctx.save();
-    roundRectPath(
-      ctx,
-      BOUNDS.minX,
-      BOUNDS.minY,
-      BOUNDS.maxX - BOUNDS.minX,
-      BOUNDS.maxY - BOUNDS.minY,
-      20
-    );
+    roundRectPath(ctx, b.minX, b.minY, b.maxX - b.minX, b.maxY - b.minY, 20);
     ctx.strokeStyle = `rgba(235, 92, 134, ${Math.min(0.65, amount * 0.55)})`;
     ctx.lineWidth = 6 + amount * 8;
     ctx.stroke();

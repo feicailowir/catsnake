@@ -40,75 +40,79 @@
       </div>
     </header>
 
-    <main class="stage-wrap">
+    <main class="stage-wrap" id="stageWrap">
       <div class="stage" id="stage">
         <canvas id="bgCanvas"></canvas>
         <canvas id="glCanvas"></canvas>
         <canvas id="fxCanvas"></canvas>
 
-        <!-- Title Overlay -->
-        <section class="overlay" id="titleOverlay">
-          <div class="card">
-            <img class="mascot" id="titleMascot" src="assets/art/anime/sit.webp" alt="哈基米坐姿" />
-            <h2>长条猫贪吃蛇</h2>
-            <p class="subtitle">抓住从天而降的大肥鱼，让哈基米越拉越长吧！</p>
-            <div class="card-actions">
-              <button type="button" class="btn-primary" id="startBtn">开始游戏</button>
-            </div>
-            <p class="card-error" id="errorText" hidden></p>
-          </div>
-        </section>
-
-        <!-- Paused Overlay -->
-        <section class="overlay" id="pauseOverlay" hidden>
-          <div class="card card-compact">
-            <img class="mascot mascot-sleep" id="pauseMascot" src="assets/art/anime/sit_sleep.webp" alt="哈基米打盹" />
-            <h2>已暂停</h2>
-            <p class="subtitle">哈基米先打个盹……按 P 或点击继续</p>
-            <div class="card-actions">
-              <button type="button" class="btn-primary" id="resumeBtn">继续游戏</button>
-              <button type="button" class="btn-secondary" id="restartFromPauseBtn">重新开始</button>
-            </div>
-          </div>
-        </section>
-
-        <!-- Game Over Overlay -->
-        <section class="overlay" id="gameOverOverlay" hidden>
-          <div class="card">
-            <div class="record-badge" id="recordBadge" hidden>新纪录!</div>
-            <img class="mascot" id="gameOverMascot" src="assets/art/anime/sit_hug.webp" alt="哈基米抱大肥鱼" />
-            <h2 id="gameOverTitle">撞墙啦！</h2>
-            <div class="result-grid">
-              <div>
-                <span>最终得分</span>
-                <strong id="finalScore">0</strong>
-              </div>
-              <div>
-                <span>吃到大肥鱼</span>
-                <strong id="finalFish">0</strong>
-              </div>
-              <div>
-                <span>最终身长</span>
-                <strong id="finalLength">2.20 m</strong>
-              </div>
-            </div>
-            <div class="card-actions">
-              <button type="button" class="btn-primary" id="retryBtn">再来一局</button>
-            </div>
-          </div>
-        </section>
+        <button type="button" class="boost-btn" id="boostBtn" aria-label="按住加速" hidden>
+          <span class="boost-icon" aria-hidden="true">⚡</span>
+          <span class="boost-label">加速</span>
+        </button>
       </div>
     </main>
 
     <footer class="hintbar">
-      <span><kbd>WASD</kbd> / <kbd>方向键</kbd> 四向控制</span>
-      <span class="sep">·</span>
-      <span>按住<strong>鼠标左键</strong>拖动圆框 360° 自由移动</span>
-      <span class="sep">·</span>
-      <span><kbd>空格</kbd> / <kbd>Shift</kbd> 加速</span>
-      <span class="sep">·</span>
-      <span><kbd>P</kbd> 暂停</span>
+      <span class="hint-desktop"><kbd>WASD</kbd> / <kbd>方向键</kbd> 四向控制</span>
+      <span class="hint-desktop sep">·</span>
+      <span class="hint-desktop">按住<strong>鼠标左键</strong>拖动圆框 360° 自由移动</span>
+      <span class="hint-desktop sep">·</span>
+      <span class="hint-desktop"><kbd>空格</kbd> / <kbd>Shift</kbd> 或左下角按钮加速</span>
+      <span class="hint-desktop sep">·</span>
+      <span class="hint-desktop"><kbd>P</kbd> 暂停</span>
+      <span class="hint-mobile">单指拖动圆框 360° 转向 · 左下角按住加速</span>
     </footer>
+
+    <!-- Full-viewport Overlays (never clipped by stage aspect ratio) -->
+    <section class="overlay" id="titleOverlay">
+      <div class="card">
+        <img class="mascot" id="titleMascot" src="assets/art/anime/sit.webp" alt="哈基米坐姿" />
+        <h2>长条猫贪吃蛇</h2>
+        <p class="subtitle">抓住从天而降的大肥鱼，让哈基米越拉越长吧！</p>
+        <div class="card-actions">
+          <button type="button" class="btn-primary" id="startBtn">开始游戏</button>
+        </div>
+        <p class="card-error" id="errorText" hidden></p>
+      </div>
+    </section>
+
+    <section class="overlay" id="pauseOverlay" hidden>
+      <div class="card card-compact">
+        <img class="mascot mascot-sleep" id="pauseMascot" src="assets/art/anime/sit_sleep.webp" alt="哈基米打盹" />
+        <h2>已暂停</h2>
+        <p class="subtitle">哈基米先打个盹……按 P 或点击继续</p>
+        <div class="card-actions">
+          <button type="button" class="btn-primary" id="resumeBtn">继续游戏</button>
+          <button type="button" class="btn-secondary" id="restartFromPauseBtn">重新开始</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="overlay" id="gameOverOverlay" hidden>
+      <div class="card">
+        <div class="record-badge" id="recordBadge" hidden>新纪录!</div>
+        <img class="mascot" id="gameOverMascot" src="assets/art/anime/sit_hug.webp" alt="哈基米抱大肥鱼" />
+        <h2 id="gameOverTitle">撞墙啦！</h2>
+        <div class="result-grid">
+          <div>
+            <span>最终得分</span>
+            <strong id="finalScore">0</strong>
+          </div>
+          <div>
+            <span>吃到大肥鱼</span>
+            <strong id="finalFish">0</strong>
+          </div>
+          <div>
+            <span>最终身长</span>
+            <strong id="finalLength">2.20 m</strong>
+          </div>
+        </div>
+        <div class="card-actions">
+          <button type="button" class="btn-primary" id="retryBtn">再来一局</button>
+        </div>
+      </div>
+    </section>
   </div>
 
   <script type="module" src="src/main.js"></script>

@@ -7,6 +7,8 @@ import {
   DEATH_REASON,
   FISH_TARGET_HEIGHT,
   GAME_STATUS,
+  PORTRAIT_ARENA_H,
+  PORTRAIT_ARENA_W,
   STORAGE_KEYS,
 } from './config.js';
 import { CatSnakeGame } from './game.js';
@@ -35,10 +37,12 @@ function writeStorage(key, val) {
 }
 
 async function init() {
+  const stageWrap = $('stageWrap');
   const stage = $('stage');
   const bgCanvas = $('bgCanvas');
   const glCanvas = $('glCanvas');
   const fxCanvas = $('fxCanvas');
+  const boostBtn = $('boostBtn');
 
   const scoreValue = $('scoreValue');
   const lengthValue = $('lengthValue');
@@ -73,7 +77,20 @@ async function init() {
   soundBtn.textContent = savedSound ? '🔊' : '🔇';
   bestValue.textContent = String(savedBest);
 
-  const game = new CatSnakeGame({ bestScore: savedBest });
+  function pickArenaSize() {
+    const isPortraitPhone =
+      window.innerHeight > window.innerWidth * 1.1 && window.innerWidth <= 768;
+    return isPortraitPhone
+      ? { w: PORTRAIT_ARENA_W, h: PORTRAIT_ARENA_H }
+      : { w: ARENA_W, h: ARENA_H };
+  }
+
+  const initialArena = pickArenaSize();
+  const game = new CatSnakeGame({
+    bestScore: savedBest,
+    arenaW: initialArena.w,
+    arenaH: initialArena.h,
+  });
 
   let gl = null;
   let shadowTex = null;
@@ -81,11 +98,35 @@ async function init() {
   let renderer = null;
   let skinLoading = false;
 
+  function fitStage() {
+    if (!renderer) return;
+    const availW = Math.max(120, stageWrap.clientWidth);
+    const availH = Math.max(120, stageWrap.clientHeight);
+    const ratio = game.arenaW / game.arenaH;
+    let w = availW;
+    let h = w / ratio;
+    if (h > availH) {
+      h = availH;
+      w = h * ratio;
+    }
+    stage.style.width = `${Math.floor(w)}px`;
+    stage.style.height = `${Math.floor(h)}px`;
+    renderer.resize(window.devicePixelRatio || 1, game.arenaW, game.arenaH, game.bounds);
+  }
+
+  function syncOrientationLayout() {
+    if (game.status === GAME_STATUS.TITLE || game.status === GAME_STATUS.GAME_OVER) {
+      const next = pickArenaSize();
+      game.setArenaSize(next.w, next.h);
+    }
+    fitStage();
+  }
+
   try {
     gl = new GL(glCanvas);
     shadowTex = createShadowTexture(gl);
     renderer = new Renderer(bgCanvas, glCanvas, fxCanvas, gl, shadowTex);
-    renderer.resize(window.devicePixelRatio || 1);
+    fitStage();
   } catch (err) {
     errorText.textContent = err.message || 'WebGL2 初始化失败';
     errorText.hidden = false;
@@ -137,6 +178,10 @@ async function init() {
       game.status === GAME_STATUS.PLAYING || game.status === GAME_STATUS.PAUSED;
     pauseBtn.disabled = !canPause;
     pauseBtn.textContent = game.status === GAME_STATUS.PAUSED ? '▶' : '⏸';
+    boostBtn.hidden = game.status !== GAME_STATUS.PLAYING;
+    if (boostBtn.hidden) {
+      boostBtn.classList.remove('active');
+    }
 
     if (game.status === GAME_STATUS.GAME_OVER) {
       gameOverTitle.textContent =
@@ -158,16 +203,54 @@ async function init() {
   function toArenaCoords(clientX, clientY) {
     const rect = stage.getBoundingClientRect();
     return {
-      x: ((clientX - rect.left) / Math.max(1, rect.width)) * ARENA_W,
-      y: ((clientY - rect.top) / Math.max(1, rect.height)) * ARENA_H,
+      x: ((clientX - rect.left) / Math.max(1, rect.width)) * game.arenaW,
+      y: ((clientY - rect.top) / Math.max(1, rect.height)) * game.arenaH,
     };
   }
+
+  // Multi-touch bottom-left boost button (works simultaneously with 360° joystick)
+  const boostPointers = new Set();
+  function syncTouchBoost() {
+    const active = boostPointers.size > 0 && game.status === GAME_STATUS.PLAYING;
+    input.setTouchBoost(active);
+    boostBtn.classList.toggle('active', active);
+  }
+  function clearTouchBoost() {
+    boostPointers.clear();
+    input.setTouchBoost(false);
+    boostBtn.classList.remove('active');
+  }
+
+  boostBtn.addEventListener('pointerdown', (e) => {
+    e.stopPropagation();
+    e.preventDefault();
+    sound.init();
+    if (game.status !== GAME_STATUS.PLAYING) return;
+    boostPointers.add(e.pointerId);
+    try {
+      boostBtn.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore synthetic events without capture support
+    }
+    syncTouchBoost();
+  });
+  const onBoostEnd = (e) => {
+    e.stopPropagation();
+    boostPointers.delete(e.pointerId);
+    syncTouchBoost();
+  };
+  boostBtn.addEventListener('pointerup', onBoostEnd);
+  boostBtn.addEventListener('pointercancel', onBoostEnd);
+  boostBtn.addEventListener('lostpointercapture', onBoostEnd);
+  boostBtn.addEventListener('contextmenu', (e) => e.preventDefault());
+  window.addEventListener('blur', clearTouchBoost);
 
   const input = new InputController({
     onFirstGesture: () => sound.init(),
     onPauseToggle: () => {
       if (game.status === GAME_STATUS.PLAYING || game.status === GAME_STATUS.PAUSED) {
         input.endJoystick();
+        clearTouchBoost();
         game.togglePause();
         syncOverlays();
       }
@@ -192,6 +275,10 @@ async function init() {
   function startGame() {
     if (!skin) return;
     sound.init();
+    clearTouchBoost();
+    const next = pickArenaSize();
+    game.setArenaSize(next.w, next.h);
+    fitStage();
     input.reset(0);
     game.start();
     syncFishRingOffset(skin);
@@ -211,6 +298,7 @@ async function init() {
   pauseBtn.addEventListener('click', () => {
     if (game.status === GAME_STATUS.PLAYING || game.status === GAME_STATUS.PAUSED) {
       input.endJoystick();
+      clearTouchBoost();
       game.togglePause();
       syncOverlays();
     }
@@ -233,11 +321,12 @@ async function init() {
   }
 
   window.addEventListener('resize', () => {
-    renderer.resize(window.devicePixelRatio || 1);
+    syncOrientationLayout();
   });
 
   syncMascots(currentSkinId);
   await applySkin(currentSkinId);
+  syncOrientationLayout();
   syncHud();
   syncOverlays();
 
@@ -262,6 +351,7 @@ async function init() {
         } else if (ev.type === 'crash') {
           sound.onCrash();
           input.endJoystick();
+          clearTouchBoost();
           syncOverlays();
         }
       }
@@ -269,6 +359,10 @@ async function init() {
     } else if (game.status === GAME_STATUS.PLAYING) {
       // Smoothly update body length readout while stretching after eating
       lengthValue.textContent = `${game.getLengthMeters()} m`;
+    }
+
+    if (game.status === GAME_STATUS.PLAYING) {
+      boostBtn.classList.toggle('active', game.boosting);
     }
 
     renderer.render(game, skin, steering.joystick);

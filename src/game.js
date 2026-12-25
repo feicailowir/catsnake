@@ -7,7 +7,6 @@ import {
   BASE_SPEED,
   BODY_RADIUS,
   BOOST_MULT,
-  BOUNDS,
   DEATH_REASON,
   FISH_EAT_RADIUS,
   GAME_STATUS,
@@ -25,6 +24,7 @@ import {
   SCORE_MILESTONE_STEP,
   SPEED_PER_FISH,
   angleDiff,
+  makeBounds,
   normalizeAngle,
 } from './config.js';
 import { ToyFish } from './fish.js';
@@ -35,6 +35,9 @@ export class CatSnakeGame {
     this.mode = MODES[options.modeId] || MODES.classic;
     this.rng = options.rng || Math.random;
     this.bestScore = Number(options.bestScore) || 0;
+    this.arenaW = options.arenaW || ARENA_W;
+    this.arenaH = options.arenaH || ARENA_H;
+    this.bounds = makeBounds(this.arenaW, this.arenaH);
 
     this.status = GAME_STATUS.TITLE;
     this.deathReason = DEATH_REASON.NONE;
@@ -45,8 +48,8 @@ export class CatSnakeGame {
     this.bodyLen = INITIAL_LEN;
     this.targetBodyLen = INITIAL_LEN;
     this.heading = 0;
-    this.pitX = ARENA_W * 0.32;
-    this.pitY = ARENA_H * 0.5;
+    this.pitX = this.arenaW * 0.34;
+    this.pitY = this.arenaH * 0.52;
     this.speed = BASE_SPEED;
     this.boosting = false;
 
@@ -65,9 +68,19 @@ export class CatSnakeGame {
     this._resetEntities();
   }
 
+  setArenaSize(w, h) {
+    if (this.arenaW === w && this.arenaH === h) return;
+    this.arenaW = w;
+    this.arenaH = h;
+    this.bounds = makeBounds(w, h);
+    if (this.status === GAME_STATUS.TITLE) {
+      this._resetEntities();
+    }
+  }
+
   _resetEntities() {
-    this.pitX = ARENA_W * 0.32;
-    this.pitY = ARENA_H * 0.5;
+    this.pitX = this.arenaW * 0.34;
+    this.pitY = this.arenaH * 0.52;
     this.heading = 0;
     this.bodyLen = INITIAL_LEN;
     this.targetBodyLen = INITIAL_LEN;
@@ -90,7 +103,7 @@ export class CatSnakeGame {
   start() {
     this._resetEntities();
     this.status = GAME_STATUS.PLAYING;
-    this.fish.spawn(BOUNDS, this.spine, this.getHeadHit(), this.visibleLen, this.rng);
+    this.fish.spawn(this.bounds, this.spine, this.getHeadHit(), this.visibleLen, this.rng);
     this.events.push({ type: 'start' });
   }
 
@@ -213,10 +226,10 @@ export class CatSnakeGame {
 
   _isWallDanger(x, y, margin) {
     return (
-      x < BOUNDS.minX + margin ||
-      x > BOUNDS.maxX - margin ||
-      y < BOUNDS.minY + margin ||
-      y > BOUNDS.maxY - margin
+      x < this.bounds.minX + margin ||
+      x > this.bounds.maxX - margin ||
+      y < this.bounds.minY + margin ||
+      y > this.bounds.maxY - margin
     );
   }
 
@@ -319,7 +332,7 @@ export class CatSnakeGame {
           milestone,
         });
 
-        this.fish.spawn(BOUNDS, this.spine, head, visLen, this.rng);
+        this.fish.spawn(this.bounds, this.spine, head, visLen, this.rng);
       }
     }
 

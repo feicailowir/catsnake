@@ -3,14 +3,19 @@
 
 export const ARENA_W = 960;
 export const ARENA_H = 640;
+export const PORTRAIT_ARENA_W = 640;
+export const PORTRAIT_ARENA_H = 840;
 export const WALL_PAD = 24;
 
-export const BOUNDS = Object.freeze({
-  minX: WALL_PAD,
-  maxX: ARENA_W - WALL_PAD,
-  minY: WALL_PAD,
-  maxY: ARENA_H - WALL_PAD,
-});
+export const makeBounds = (w, h) =>
+  Object.freeze({
+    minX: WALL_PAD,
+    maxX: w - WALL_PAD,
+    minY: WALL_PAD,
+    maxY: h - WALL_PAD,
+  });
+
+export const BOUNDS = makeBounds(ARENA_W, ARENA_H);
 
 // Cat geometry & gameplay tuning (logical px / seconds)
 export const BODY_WIDTH = 34;

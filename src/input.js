@@ -28,7 +28,8 @@ export class InputController {
     this.mode = 'keyboard';
     this.turnQueue = [];
     this.desiredHeading = 0;
-    this.boost = false;
+    this.keyBoost = false;
+    this.touchBoost = false;
     this.joystick = {
       active: false,
       pointerId: null,
@@ -45,10 +46,19 @@ export class InputController {
     this._handlers = {};
   }
 
+  get boost() {
+    return this.keyBoost || this.touchBoost;
+  }
+
+  setTouchBoost(active) {
+    this.touchBoost = Boolean(active);
+  }
+
   reset(heading = 0) {
     this.desiredHeading = heading;
     this.turnQueue = [];
-    this.boost = false;
+    this.keyBoost = false;
+    this.touchBoost = false;
     this.mode = 'keyboard';
     this.joystick.active = false;
     this.joystick.pointerId = null;
@@ -57,7 +67,7 @@ export class InputController {
 
   handleKeyDown(code, currentHeading) {
     if (code === 'Space' || code === 'ShiftLeft' || code === 'ShiftRight') {
-      this.boost = true;
+      this.keyBoost = true;
       return true;
     }
     if (code === 'KeyP' || code === 'Escape') {
@@ -94,7 +104,7 @@ export class InputController {
 
   handleKeyUp(code) {
     if (code === 'Space' || code === 'ShiftLeft' || code === 'ShiftRight') {
-      this.boost = false;
+      this.keyBoost = false;
       return true;
     }
     return false;
@@ -203,8 +213,13 @@ export class InputController {
     };
 
     const onBlur = () => {
-      this.boost = false;
+      this.keyBoost = false;
+      this.touchBoost = false;
       this.endJoystick();
+    };
+
+    const onContextMenu = (e) => {
+      e.preventDefault();
     };
 
     window.addEventListener('keydown', onKeyDown, { passive: false });
@@ -215,6 +230,7 @@ export class InputController {
     element.addEventListener('pointerup', onPointerUp);
     element.addEventListener('pointercancel', onPointerUp);
     element.addEventListener('lostpointercapture', onPointerUp);
+    element.addEventListener('contextmenu', onContextMenu);
 
     this._handlers = {
       onKeyDown,
@@ -223,6 +239,7 @@ export class InputController {
       onPointerMove,
       onPointerUp,
       onBlur,
+      onContextMenu,
     };
   }
 
@@ -237,6 +254,7 @@ export class InputController {
     this._el.removeEventListener('pointerup', h.onPointerUp);
     this._el.removeEventListener('pointercancel', h.onPointerUp);
     this._el.removeEventListener('lostpointercapture', h.onPointerUp);
+    this._el.removeEventListener('contextmenu', h.onContextMenu);
     this._el = null;
     this._handlers = {};
   }
