@@ -18,6 +18,7 @@ import {
 import { ToyFish } from '../src/fish.js';
 import { CatSnakeGame } from '../src/game.js';
 import { InputController, JOYSTICK_FOLLOW_DIST, JOYSTICK_RADIUS } from '../src/input.js';
+import { SoundEngine } from '../src/sound.js';
 import { Spine } from '../src/spine.js';
 
 const ANIME_NOODLE = {
@@ -321,4 +322,148 @@ test('InputController: setTouchBoost works independently from keyboard Space and
   input.setTouchBoost(true);
   input.reset(0);
   assert.equal(input.boost, false);
+});
+
+function createMockAudioContextClass() {
+  const instances = [];
+  class MockAudioContext {
+    constructor() {
+      this.state = 'running';
+      this.currentTime = 1.0;
+      this.sampleRate = 44100;
+      this.destination = { kind: 'dest' };
+      this.onstatechange = null;
+      this.resumeCalls = 0;
+      this.oscillators = [];
+      this.bufferSources = [];
+      instances.push(this);
+    }
+    createGain() {
+      return {
+        gain: {
+          value: 1,
+          setValueAtTime() {},
+          linearRampToValueAtTime() {},
+          exponentialRampToValueAtTime() {},
+        },
+        connect(target) {
+          return target;
+        },
+      };
+    }
+    createOscillator() {
+      const osc = {
+        type: 'sine',
+        startedAt: null,
+        stoppedAt: null,
+        frequency: {
+          setValueAtTime() {},
+          exponentialRampToValueAtTime() {},
+        },
+        connect(target) {
+          return target;
+        },
+        start(t) {
+          this.startedAt = t;
+        },
+        stop(t) {
+          this.stoppedAt = t;
+        },
+      };
+      this.oscillators.push(osc);
+      return osc;
+    }
+    createBuffer(channels, length, sampleRate) {
+      return { channels, length, sampleRate };
+    }
+    createBufferSource() {
+      const src = {
+        buffer: null,
+        loop: false,
+        started: false,
+        stopped: false,
+        disconnected: false,
+        connect(target) {
+          return target;
+        },
+        start() {
+          this.started = true;
+        },
+        stop() {
+          this.stopped = true;
+        },
+        disconnect() {
+          this.disconnected = true;
+        },
+      };
+      this.bufferSources.push(src);
+      return src;
+    }
+    resume() {
+      this.resumeCalls += 1;
+      this.state = 'running';
+      if (this.onstatechange) this.onstatechange();
+      return Promise.resolve();
+    }
+  }
+  return { MockAudioContext, instances };
+}
+
+test('SoundEngine: resumes suspended/interrupted context and plays score chime on eat', async () => {
+  const { MockAudioContext, instances } = createMockAudioContextClass();
+  const sfx = new SoundEngine({ AudioContextCtor: MockAudioContext });
+  sfx.init();
+  const ctx = instances[0];
+
+  // Simulate iOS/WeChat idle audio interruption
+  ctx.state = 'interrupted';
+  sfx.onEat({ boosted: false, milestone: null });
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.ok(ctx.resumeCalls >= 1);
+  assert.equal(ctx.oscillators.length, 2);
+  assert.ok(ctx.oscillators.every((o) => o.startedAt !== null));
+
+  // Simulate suspended context after long quiet period
+  ctx.oscillators.length = 0;
+  ctx.state = 'suspended';
+  sfx.onEat({ boosted: true, milestone: null });
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(ctx.oscillators.length, 3);
+});
+
+test('SoundEngine: silent keepalive runs only while active, unmuted, and visible', () => {
+  const { MockAudioContext, instances } = createMockAudioContextClass();
+  const sfx = new SoundEngine({ AudioContextCtor: MockAudioContext });
+  sfx.init();
+  const ctx = instances[0];
+
+  assert.equal(sfx.keepAliveNode, null);
+  sfx.setActive(true);
+  assert.ok(sfx.keepAliveNode);
+  const loopSrc = sfx.keepAliveNode;
+  assert.equal(loopSrc.loop, true);
+  assert.equal(loopSrc.started, true);
+
+  sfx.handleVisibilityChange(true);
+  assert.equal(sfx.keepAliveNode, null);
+  assert.equal(loopSrc.stopped, true);
+  assert.equal(loopSrc.disconnected, true);
+
+  sfx.handleVisibilityChange(false);
+  assert.ok(sfx.keepAliveNode);
+
+  // Muting stops keepalive and prevents playing chimes
+  ctx.oscillators.length = 0;
+  sfx.setEnabled(false);
+  assert.equal(sfx.keepAliveNode, null);
+  sfx.onEat({ boosted: false, milestone: null });
+  assert.equal(ctx.oscillators.length, 0);
+
+  // Deactivating stops keepalive too
+  sfx.setEnabled(true);
+  assert.ok(sfx.keepAliveNode);
+  sfx.setActive(false);
+  assert.equal(sfx.keepAliveNode, null);
 });

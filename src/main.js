@@ -178,6 +178,7 @@ async function init() {
       game.status === GAME_STATUS.PLAYING || game.status === GAME_STATUS.PAUSED;
     pauseBtn.disabled = !canPause;
     pauseBtn.textContent = game.status === GAME_STATUS.PAUSED ? '▶' : '⏸';
+    sound.setActive(game.status === GAME_STATUS.PLAYING);
     boostBtn.hidden = game.status !== GAME_STATUS.PLAYING;
     if (boostBtn.hidden) {
       boostBtn.classList.remove('active');
@@ -290,6 +291,7 @@ async function init() {
   retryBtn.addEventListener('click', startGame);
   restartFromPauseBtn.addEventListener('click', startGame);
   resumeBtn.addEventListener('click', () => {
+    sound.init();
     if (game.status === GAME_STATUS.PAUSED) {
       game.togglePause();
       syncOverlays();
@@ -323,6 +325,18 @@ async function init() {
   window.addEventListener('resize', () => {
     syncOrientationLayout();
   });
+
+  document.addEventListener('visibilitychange', () => {
+    sound.handleVisibilityChange(document.hidden);
+  });
+
+  const recoverAudio = () => {
+    if (game.status === GAME_STATUS.PLAYING && sound.on) {
+      sound.init();
+    }
+  };
+  window.addEventListener('pointerup', recoverAudio);
+  window.addEventListener('touchend', recoverAudio, { passive: true });
 
   syncMascots(currentSkinId);
   await applySkin(currentSkinId);
