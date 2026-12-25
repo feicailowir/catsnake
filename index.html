@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>长条猫贪吃蛇 · CatSnake</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <h1>长条猫贪吃蛇</h1>
+        <span class="mode-pill" id="modeLabel">经典模式</span>
+      </div>
+
+      <div class="hud" aria-live="polite">
+        <div class="stat">
+          <span class="stat-label">得分</span>
+          <strong class="stat-value" id="scoreValue">0</strong>
+        </div>
+        <div class="stat">
+          <span class="stat-label">身长</span>
+          <strong class="stat-value" id="lengthValue">2.20 m</strong>
+        </div>
+        <div class="stat stat-best">
+          <span class="stat-label">最高分</span>
+          <strong class="stat-value" id="bestValue">0</strong>
+        </div>
+      </div>
+
+      <div class="controls">
+        <div class="skin-switch" role="group" aria-label="切换皮肤">
+          <button type="button" class="skin-btn active" data-skin="anime">原版</button>
+          <button type="button" class="skin-btn" data-skin="tang">糖猫</button>
+        </div>
+        <button type="button" class="icon-btn" id="soundBtn" title="开关声音" aria-label="开关声音">🔊</button>
+        <button type="button" class="icon-btn" id="pauseBtn" title="暂停 / 继续 (P)" aria-label="暂停或继续" disabled>⏸</button>
+      </div>
+    </header>
+
+    <main class="stage-wrap">
+      <div class="stage" id="stage">
+        <canvas id="bgCanvas"></canvas>
+        <canvas id="glCanvas"></canvas>
+        <canvas id="fxCanvas"></canvas>
+
+        <!-- Title Overlay -->
+        <section class="overlay" id="titleOverlay">
+          <div class="card">
+            <img class="mascot" id="titleMascot" src="assets/art/anime/sit.webp" alt="哈基米坐姿" />
+            <h2>长条猫贪吃蛇</h2>
+            <p class="subtitle">抓住从天而降的大肥鱼，让哈基米越拉越长吧！</p>
+            <div class="card-actions">
+              <button type="button" class="btn-primary" id="startBtn">开始游戏</button>
+            </div>
+            <p class="card-error" id="errorText" hidden></p>
+          </div>
+        </section>
+
+        <!-- Paused Overlay -->
+        <section class="overlay" id="pauseOverlay" hidden>
+          <div class="card card-compact">
+            <img class="mascot mascot-sleep" id="pauseMascot" src="assets/art/anime/sit_sleep.webp" alt="哈基米打盹" />
+            <h2>已暂停</h2>
+            <p class="subtitle">哈基米先打个盹……按 P 或点击继续</p>
+            <div class="card-actions">
+              <button type="button" class="btn-primary" id="resumeBtn">继续游戏</button>
+              <button type="button" class="btn-secondary" id="restartFromPauseBtn">重新开始</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Game Over Overlay -->
+        <section class="overlay" id="gameOverOverlay" hidden>
+          <div class="card">
+            <div class="record-badge" id="recordBadge" hidden>新纪录!</div>
+            <img class="mascot" id="gameOverMascot" src="assets/art/anime/sit_hug.webp" alt="哈基米抱大肥鱼" />
+            <h2 id="gameOverTitle">撞墙啦！</h2>
+            <div class="result-grid">
+              <div>
+                <span>最终得分</span>
+                <strong id="finalScore">0</strong>
+              </div>
+              <div>
+                <span>吃到大肥鱼</span>
+                <strong id="finalFish">0</strong>
+              </div>
+              <div>
+                <span>最终身长</span>
+                <strong id="finalLength">2.20 m</strong>
+              </div>
+            </div>
+            <div class="card-actions">
+              <button type="button" class="btn-primary" id="retryBtn">再来一局</button>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <footer class="hintbar">
+      <span><kbd>WASD</kbd> / <kbd>方向键</kbd> 四向控制</span>
+      <span class="sep">·</span>
+      <span>按住<strong>鼠标左键</strong>拖动圆框 360° 自由移动</span>
+      <span class="sep">·</span>
+      <span><kbd>空格</kbd> / <kbd>Shift</kbd> 加速</span>
+      <span class="sep">·</span>
+      <span><kbd>P</kbd> 暂停</span>
+    </footer>
+  </div>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>
