@@ -1,6 +1,6 @@
 // Browser bootstrap: wires GL, assets, sound, input, game state machine, renderer, and HUD.
 
-import { createShadowTexture, dropSkin, loadSkin } from './assets.js';
+import { createShadowTexture, dropSkin, loadSkin } from './assets.js?v=3';
 import {
   ARENA_H,
   ARENA_W,

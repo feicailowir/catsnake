@@ -52,7 +52,7 @@ export async function loadSkin(gl, skinId) {
   const cfg = await res.json();
 
   const imgs = await Promise.all(
-    NEEDED_IMAGES.map((name) => loadImage(`assets/art/${valid}/${name}.webp`))
+    NEEDED_IMAGES.map((name) => loadImage(`assets/art/${valid}/${name}.webp?v=2`))
   );
 
   const tex = {};
